@@ -3,9 +3,9 @@
 ```mermaid
 flowchart LR
   Sensors[DS18B20 y sonda pH] --> ESP[ESP32]
-  ESP -->|MQTT TLS 8883| Broker[Mosquitto]
+  ESP -->|MQTT TCP 1883| Broker[Mosquitto]
   Sim[Simulador opcional] -->|MQTT TLS 8883| Broker
-  Wokwi[Nodos Wokwi, ampliación pendiente] -. MQTT TLS con gateway local .-> Broker
+  Wokwi[Nodos Wokwi, ampliación pendiente] -. MQTT con gateway local .-> Broker
   Broker --> Gateway[Controlador Python]
   Gateway -->|Modbus TCP 1502, red interna| SCADA[ScadaBR clásico 1.2]
   SCADA -->|8080 loopback y túnel SSH| User[Navegador]

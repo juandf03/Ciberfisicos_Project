@@ -2,7 +2,7 @@
 
 | Control | Implementación | Verificación |
 |---|---|---|
-| MQTT cifrado | Solo listener 8883, TLS mínimo 1.2 | Captura autorizada y conexión con CA incorrecta |
+| Transporte MQTT | ESP32 en 1883 sin cifrado. Controlador y simulador en 8883 con TLS mínimo 1.2 | Verificar ambos listeners y rechazo de CA incorrecta en 8883 |
 | Autenticación | Hashes Mosquitto, secretos fuera de Git | Intentar conectar con contraseña errónea |
 | ACL | El usuario solo escribe `farm/<usuario>/telemetry` | Intentar escribir un topic ajeno y comprobar que no llega |
 | Validación | JSON estricto, finitud, límites, saltos | pytest y envío de datos anómalos en la maqueta |

@@ -27,7 +27,8 @@ Usar ADC1 para mantener compatibilidad con Wi-Fi. Caracterizar ruido y precisió
 5. Ejecutar `pio run -d firmware/esp32`, después añadir `-t upload` para grabar.
    Abrir `pio device monitor -b 115200`.
 
-El firmware sincroniza la hora por NTP antes de TLS, reintenta la conexión y
+El firmware usa MQTT sin TLS en el puerto 1883, sincroniza la hora por NTP
+antes de publicar, reintenta la conexión y
 reserva secuencias NVS en lotes de 1000. El DS18B20 desconectado y el valor de
 arranque 85 °C impiden publicar. Ante fallos, el controlador genera alarma de
 datos ausentes. No se habilitan Secure Boot ni eFuses automáticamente.

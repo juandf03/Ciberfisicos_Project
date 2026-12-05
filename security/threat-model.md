@@ -6,7 +6,7 @@ broker → controlador, controlador → SCADA, administrador → Kali/GitHub.
 
 | Amenaza | Mitigación implementada | Riesgo residual |
 |---|---|---|
-| Interceptación y servidor falso | TLS, CA privada de laboratorio y verificación de nombre | Compromiso de CA/ESP32 |
+| Interceptación y servidor falso | TLS, CA privada y verificación de nombre para controlador y simulador | En el enlace del ESP32 se pueden interceptar credenciales y lecturas, o suplantar el broker |
 | Dispositivo no autorizado | Credencial por identidad y ACL vinculada al topic | Credencial robada permite publicar como ese nodo |
 | Repetición/desorden | Secuencia persistente y timestamp fresco | Reloj/NVS comprometidos; restauración de copias antiguas |
 | Medidas manipuladas | Esquema, rangos físicos y saltos plausibles | Datos falsos pero plausibles de un dispositivo comprometido |

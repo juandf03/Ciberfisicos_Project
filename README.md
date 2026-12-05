@@ -1,7 +1,7 @@
 # Ciberfisicos_Project — piscifactoría IIoT con ESP32 y ScadaBR
 
 Proyecto de ciberseguridad industrial para medir temperatura y pH, transportar
-las lecturas mediante MQTT con TLS y supervisarlas en **ScadaBR clásico 1.2**.
+las lecturas mediante MQTT y supervisarlas en **ScadaBR clásico 1.2**.
 Disponemos de **un ESP32 físico**. Se utilizará **Wokwi para estudiar la ampliación
 con nodos virtuales**, conservando el dispositivo real como parte del montaje.
 
@@ -21,11 +21,11 @@ de varios nodos es una ampliación pendiente.
 ```mermaid
 flowchart LR
   Sensors[Temperatura y pH reales] --> Real[ESP32 físico]
-  Real -->|Wi-Fi y MQTT TLS 8883| Broker
-  Wokwi[Nodos Wokwi: ampliación pendiente] -. MQTT TLS por gateway local .-> Broker
+  Real -->|Wi-Fi y MQTT TCP 1883| Broker
+  Wokwi[Nodos Wokwi: ampliación pendiente] -. MQTT por gateway local .-> Broker
   subgraph VM[VirtualBox: máquina virtual Kali Linux 2026.3]
     subgraph Docker[Servicios Docker]
-      Broker[Mosquitto] -->|Suscripción MQTT| Controller[Controlador Python]
+      Broker[Mosquitto] -->|Suscripción MQTT TLS 8883| Controller[Controlador Python]
       Controller -->|Modbus TCP 1502 interno| Scada[ScadaBR clásico]
       Simulator[Simulador Python opcional] --> Broker
     end
@@ -35,8 +35,8 @@ flowchart LR
 
 1. El **ESP32** lee el DS18B20 y la entrada analógica de pH aproximadamente cada
    cinco segundos. Añade identidad, secuencia y hora Unix a cada mensaje.
-2. **Mosquitto** comprueba las credenciales, protege el transporte con TLS y
-   limita los topics permitidos mediante ACL.
+2. **Mosquitto** comprueba las credenciales y limita los topics mediante ACL.
+   El ESP32 usa MQTT sin TLS. El controlador y el simulador usan TLS por la red de Docker.
 3. El **controlador Python** recibe la lectura y valida formato, identidad,
    frescura, rangos físicos, cambios plausibles y secuencia.
 4. Si se acepta, guarda el último dato y su secuencia en **SQLite**, calcula las
@@ -55,7 +55,7 @@ datos produce una alarma de calidad. No hay actuadores ni control de bombas.
 
 | Parte | Archivos principales | Comportamiento |
 |---|---|---|
-| Firmware | `firmware/esp32/src/main.cpp`, `platformio.ini` | Arduino/PlatformIO, DS18B20, ADC1 para pH, NTP, TLS y secuencia NVS |
+| Firmware | `firmware/esp32/src/main.cpp`, `platformio.ini` | Arduino/PlatformIO, DS18B20, ADC1 para pH, NTP, MQTT y secuencia NVS |
 | Configuración de placa | `firmware/esp32/include/secrets.example.h` | Plantilla de Wi-Fi, broker, identidad, contraseña y CA pública |
 | Entrada MQTT | `controller/app/mqtt_client.py` | Suscripción al topic del dispositivo y registro de aceptaciones/rechazos |
 | Validación | `controller/app/validation.py` | JSON estricto, tipos, límites, frescura y saltos improbables |
@@ -63,7 +63,7 @@ datos produce una alarma de calidad. No hay actuadores ni control de bombas.
 | Alarmas | `controller/app/alarms.py` | Umbrales de proceso diferenciados de fallos de datos |
 | Modbus | `controller/app/modbus_server.py` | FC04, unidad 1, puerto interno 1502; rechazo de escrituras |
 | Infraestructura | `infrastructure/compose.yaml`, Dockerfiles | Broker, controlador, ScadaBR opcional y simulador opcional |
-| Seguridad MQTT | `infrastructure/mosquitto/` | TLS, autenticación y ACL por identidad |
+| Seguridad MQTT | `infrastructure/mosquitto/` | Autenticación y ACL por identidad, TLS para clientes internos |
 | Preparación local | `scripts/init-lab.sh` | CA de laboratorio, certificado servidor y contraseñas aleatorias |
 | Simulador Python | `simulator/simulate_esp32.py` | Datos sintéticos cada cinco segundos y contador persistente |
 | Prueba de flujo | `scripts/verify-pipeline.sh` | Arranque con simulador, lectura Modbus y prueba de ausencia de datos |
@@ -97,7 +97,7 @@ por la IP real. ESP32 y VM deben poder comunicarse en la LAN.
 | Puerto | Acceso previsto |
 |---|---|
 | Kali TCP 22 | SSH desde el equipo de desarrollo |
-| Kali TCP 8883 | MQTT TLS desde el ESP32 y futuros nodos virtuales autorizados |
+| Kali TCP 1883 | MQTT sin TLS desde el ESP32 y futuros nodos virtuales autorizados |
 | Kali loopback TCP 8080 | ScadaBR, desde Windows por túnel SSH |
 | Docker TCP 1502 | Modbus controlador–ScadaBR; sin publicación en el host |
 
@@ -124,7 +124,7 @@ nano .env
 ```
 
 Si ya está clonado, actualizar la rama correspondiente con `git pull --ff-only`
-en lugar de clonarlo de nuevo. El reloj debe estar sincronizado para TLS y frescura.
+en lugar de clonarlo de nuevo. La placa necesita hora sincronizada para fechar las lecturas.
 
 ### 4.2. Configurar la identidad del ESP32 físico
 
@@ -132,14 +132,16 @@ Contenido orientativo de `.env` para el despliegue principal:
 
 ```dotenv
 MQTT_BIND_IP=192.168.1.50
-MQTT_PORT=8883
+MQTT_PORT=1883
 SCADA_BIND_IP=127.0.0.1
 SCADA_PORT=8080
 DEVICE_ID=esp32-01
 ```
 
 Elegir la identidad **antes** de generar credenciales. Debe coincidir con
-`DEVICE_ID` en la placa. El firmware usa actualmente el puerto 8883.
+`DEVICE_ID` en la placa. En una instalación existente, actualizar `MQTT_PORT`
+a `1883` en `.env` y volver a grabar el firmware. Este enlace transmite
+credenciales y lecturas sin cifrar.
 
 ```bash
 sudo bash scripts/init-lab.sh 192.168.1.50
@@ -195,7 +197,6 @@ de `secrets.example.h`. Configurar:
 - `MQTT_HOST`: IP LAN de Kali, aquí `192.168.1.50`.
 - `DEVICE_ID`: `esp32-01`, igual que `.env`.
 - `MQTT_PASSWORD`: contraseña generada para el dispositivo en Kali.
-- `MQTT_CA`: contenido de la CA **pública**, `infrastructure/certs/ca.crt`.
 
 La contraseña se consulta localmente en Kali con
 `sudo cat infrastructure/certs/device.password` y se transfiere por un canal
@@ -215,8 +216,8 @@ pio run -t upload --upload-port COM5
 pio device monitor --port COM5 --baud 115200
 ```
 
-Sustituir `COM5` por el puerto real. La placa sincroniza hora por NTP antes
-de TLS. Tras calibrarla y conectarla, los logs del controlador deben mostrar
+Sustituir `COM5` por el puerto real. La placa sincroniza la hora por NTP antes
+de publicar. Tras calibrarla y conectarla, los logs del controlador deben mostrar
 `Accepted device=esp32-01 ...` y ScadaBR debe mostrar calidad 1.
 Más detalles: [docs/hardware.md](docs/hardware.md).
 
@@ -269,8 +270,9 @@ DEVICE_ID=esp32-python-01
 
 Generar allí los secretos con `sudo bash scripts/init-lab.sh 192.168.1.50`.
 El nombre en `.env` separa también los contenedores y volúmenes que usa el script
-de comprobación. Los clientes internos siguen usando `mosquitto:8883`; 18883 es
-solo el puerto de pruebas del host. Desde esa copia, arrancar:
+de comprobación. Los clientes internos usan `mosquitto:8883` con TLS.
+El puerto 18883 del host corresponde al listener sin TLS y queda en loopback.
+Desde esa copia, arrancar:
 
 ```bash
 sudo docker compose --env-file .env -f infrastructure/compose.yaml --profile simulation up -d --build
@@ -357,8 +359,8 @@ sobre la instalación de trabajo: elimina secuencias e histórico.
 
 | Síntoma | Qué comprobar |
 |---|---|
-| ESP32 no alcanza el broker | IP de Kali, modo puente, aislamiento Wi-Fi y puerto 8883 |
-| Fallo TLS | CA correcta, IP en SAN, vigencia del certificado y reloj |
+| ESP32 no alcanza el broker | IP de Kali, modo puente, aislamiento Wi-Fi y puerto 1883 |
+| Fallo TLS del controlador o simulador | CA correcta, nombre `mosquitto` en SAN, vigencia del certificado y reloj |
 | Conecta pero no publica | `PH_CALIBRATED`, calibración, DS18B20 y monitor serie |
 | `replay_or_out_of_order` | Secuencia reutilizada, identidad compartida o NVS reiniciada |
 | ScadaBR no abre | Perfil `scada`, WAR en Kali, logs y túnel SSH |

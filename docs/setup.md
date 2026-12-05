@@ -44,6 +44,7 @@ cp .env.example .env
 ```
 
 Editar `.env`: `MQTT_BIND_IP` debe ser la IP LAN de Kali para hardware real.
+Usar `MQTT_PORT=1883` para el firmware del ESP32, también en instalaciones existentes.
 Mantener `SCADA_BIND_IP=127.0.0.1`. `DEVICE_ID` debe coincidir en firmware,
 simulador y controlador; establecerlo antes de crear las credenciales.
 
@@ -115,7 +116,7 @@ real. No certifica el montaje físico ni la configuración HMI.
 
 ## Operación
 
-Restringir SSH a los administradores y 8883 a la red de laboratorio. Los puertos
+Restringir SSH a los administradores y 1883 a la red de laboratorio. Los puertos
 publicados por Docker requieren revisar sus reglas propias; no confiar solo en
 UFW. Actualizar y revisar imágenes antes de exponer el laboratorio. Hacer copia
 coherente de los volúmenes con los servicios detenidos; almacenar fuera de Git.
