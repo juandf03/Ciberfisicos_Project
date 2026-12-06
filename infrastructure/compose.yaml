@@ -66,6 +66,7 @@ services:
       - "${SCADA_BIND_IP:-127.0.0.1}:${SCADA_PORT:-8080}:8080"
     volumes:
       - scada-data:/opt/scadabr-data
+      - scadabr_uploads:/usr/local/tomcat/webapps/ScadaBR/uploads:rw
     networks: [industrial, hmi]
     depends_on: [controller]
     read_only: true
@@ -86,3 +87,4 @@ volumes:
   controller-data: {}
   simulator-data: {}
   scada-data: {}
+  scadabr_uploads:
