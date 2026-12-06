@@ -1,14 +1,15 @@
 # Ciberfisicos_Project — piscifactoría IIoT con ESP32 y ScadaBR
 
 Proyecto de ciberseguridad industrial para medir temperatura y pH, transportar
-las lecturas mediante MQTT con TLS y supervisarlas en **ScadaBR clásico 1.2**.
+las lecturas mediante MQTT y supervisarlas en **ScadaBR clásico 1.2**.
 Disponemos de **un ESP32 físico**. Se utilizará **Wokwi para estudiar la ampliación
 con nodos virtuales**, conservando el dispositivo real como parte del montaje.
 
-**Docker y todos los servicios del sistema se instalan y ejecutan dentro de una
-máquina virtual Debian 13 en VMware.** Windows es el anfitrión: permite editar
+**El laboratorio se ha montado en una
+máquina virtual Kali Linux 2026.3 en VirtualBox**, donde se ejecutan Docker y
+los servicios del sistema. Desde Windows, el anfitrión, se puede editar
 código, grabar el ESP32 por USB, ejecutar Wokwi y abrir el navegador. El ESP32
-se conecta por Wi-Fi al broker de Debian.
+se conecta por Wi-Fi al broker de Kali.
 
 El repositorio contiene la base de software y el procedimiento de instalación.
 El despliegue completo en la VM, los sensores y Wokwi requieren validación.
@@ -20,11 +21,11 @@ de varios nodos es una ampliación pendiente.
 ```mermaid
 flowchart LR
   Sensors[Temperatura y pH reales] --> Real[ESP32 físico]
-  Real -->|Wi-Fi y MQTT TLS 8883| Broker
-  Wokwi[Nodos Wokwi: ampliación pendiente] -. MQTT TLS por gateway local .-> Broker
-  subgraph VM[VMware: máquina virtual Debian 13]
+  Real -->|Wi-Fi y MQTT TCP 1883| Broker
+  Wokwi[Nodos Wokwi: ampliación pendiente] -. MQTT por gateway local .-> Broker
+  subgraph VM[VirtualBox: máquina virtual Kali Linux 2026.3]
     subgraph Docker[Servicios Docker]
-      Broker[Mosquitto] -->|Suscripción MQTT| Controller[Controlador Python]
+      Broker[Mosquitto] -->|Suscripción MQTT TLS 8883| Controller[Controlador Python]
       Controller -->|Modbus TCP 1502 interno| Scada[ScadaBR clásico]
       Simulator[Simulador Python opcional] --> Broker
     end
@@ -34,8 +35,8 @@ flowchart LR
 
 1. El **ESP32** lee el DS18B20 y la entrada analógica de pH aproximadamente cada
    cinco segundos. Añade identidad, secuencia y hora Unix a cada mensaje.
-2. **Mosquitto** comprueba las credenciales, protege el transporte con TLS y
-   limita los topics permitidos mediante ACL.
+2. **Mosquitto** comprueba las credenciales y limita los topics mediante ACL.
+   El ESP32 usa MQTT sin TLS. El controlador y el simulador usan TLS por la red de Docker.
 3. El **controlador Python** recibe la lectura y valida formato, identidad,
    frescura, rangos físicos, cambios plausibles y secuencia.
 4. Si se acepta, guarda el último dato y su secuencia en **SQLite**, calcula las
@@ -54,7 +55,7 @@ datos produce una alarma de calidad. No hay actuadores ni control de bombas.
 
 | Parte | Archivos principales | Comportamiento |
 |---|---|---|
-| Firmware | `firmware/esp32/src/main.cpp`, `platformio.ini` | Arduino/PlatformIO, DS18B20, ADC1 para pH, NTP, TLS y secuencia NVS |
+| Firmware | `firmware/esp32/src/main.cpp`, `platformio.ini` | Arduino/PlatformIO, DS18B20, ADC1 para pH, NTP, MQTT y secuencia NVS |
 | Configuración de placa | `firmware/esp32/include/secrets.example.h` | Plantilla de Wi-Fi, broker, identidad, contraseña y CA pública |
 | Entrada MQTT | `controller/app/mqtt_client.py` | Suscripción al topic del dispositivo y registro de aceptaciones/rechazos |
 | Validación | `controller/app/validation.py` | JSON estricto, tipos, límites, frescura y saltos improbables |
@@ -62,7 +63,7 @@ datos produce una alarma de calidad. No hay actuadores ni control de bombas.
 | Alarmas | `controller/app/alarms.py` | Umbrales de proceso diferenciados de fallos de datos |
 | Modbus | `controller/app/modbus_server.py` | FC04, unidad 1, puerto interno 1502; rechazo de escrituras |
 | Infraestructura | `infrastructure/compose.yaml`, Dockerfiles | Broker, controlador, ScadaBR opcional y simulador opcional |
-| Seguridad MQTT | `infrastructure/mosquitto/` | TLS, autenticación y ACL por identidad |
+| Seguridad MQTT | `infrastructure/mosquitto/` | Autenticación y ACL por identidad, TLS para clientes internos |
 | Preparación local | `scripts/init-lab.sh` | CA de laboratorio, certificado servidor y contraseñas aleatorias |
 | Simulador Python | `simulator/simulate_esp32.py` | Datos sintéticos cada cinco segundos y contador persistente |
 | Prueba de flujo | `scripts/verify-pipeline.sh` | Arranque con simulador, lectura Modbus y prueba de ausencia de datos |
@@ -78,43 +79,43 @@ en ScadaBR. Secure Boot y cifrado de flash no están habilitados.
 
 | Entorno | Qué se ejecuta allí |
 |---|---|
-| Windows anfitrión | VMware, VS Code, PlatformIO para grabar por USB, Wokwi y navegador |
-| VM Debian 13 | Docker Engine, Compose, Git, OpenSSH, OpenSSL y copia del repositorio |
-| Docker dentro de Debian | Mosquitto, controlador Python, ScadaBR y simulador Python si se necesita |
+| Windows anfitrión | VirtualBox, VS Code, PlatformIO para grabar por USB, Wokwi y navegador |
+| VM Kali Linux 2026.3 | Docker Engine, Compose, Git, OpenSSH, OpenSSL y copia del repositorio |
+| Docker dentro de Kali | Mosquitto, controlador Python, ScadaBR y simulador Python si se necesita |
 | ESP32 físico | Firmware compilado, sensores y Wi-Fi hacia la VM |
 | Wokwi | Firmware y sensores virtuales; futura incorporación de nodos simulados |
 
 No se necesita Docker Desktop en Windows ni una Raspberry Pi. Con VS Code
-Remote SSH se edita la copia de Debian. El flasheo desde Windows utiliza una
+Remote SSH se edita la copia de Kali. El flasheo desde Windows utiliza una
 copia local del firmware y el USB de la placa; no exige pasar el USB a la VM.
 Sincronizar las copias mediante Git.
 
-VM recomendada: 2–4 vCPU, 4–6 GB RAM y 40 GB de disco. Usar red **Bridged/puente**
-y reservar una IP para Debian. Ejemplo de esta guía: `192.168.1.50`; sustituirla
+VM recomendada: 2–4 vCPU, 4–6 GB de RAM y 40 GB de disco. En VirtualBox, usar **Adaptador puente**
+y reservar una IP para Kali. Ejemplo de esta guía: `192.168.1.50`; sustituirla
 por la IP real. ESP32 y VM deben poder comunicarse en la LAN.
 
 | Puerto | Acceso previsto |
 |---|---|
-| Debian TCP 22 | SSH desde el equipo de desarrollo |
-| Debian TCP 8883 | MQTT TLS desde el ESP32 y futuros nodos virtuales autorizados |
-| Debian loopback TCP 8080 | ScadaBR, desde Windows por túnel SSH |
+| Kali TCP 22 | SSH desde el equipo de desarrollo |
+| Kali TCP 1883 | MQTT sin TLS desde el ESP32 y futuros nodos virtuales autorizados |
+| Kali loopback TCP 8080 | ScadaBR, desde Windows por túnel SSH |
 | Docker TCP 1502 | Modbus controlador–ScadaBR; sin publicación en el host |
 
-`localhost` en el ESP32 no es Debian. Tampoco sirve `mosquitto` como hostname
+`localhost` en el ESP32 no es Kali. Tampoco sirve `mosquitto` como hostname
 de la placa: ese nombre pertenece a Docker. La placa usa la IP LAN de la VM.
 
-## 4. Instalar y arrancar los servicios en Debian
+## 4. Instalar y arrancar los servicios en Kali
 
 ### 4.1. Preparar la VM
 
-Instalar Debian 13 y Docker siguiendo [docs/setup.md](docs/setup.md).
-**Todos los comandos Bash de esta sección se ejecutan en Debian**, en consola
+Instalar Kali Linux 2026.3 y Docker siguiendo [docs/setup.md](docs/setup.md).
+**Todos los comandos Bash de esta sección se ejecutan en Kali**, en consola
 o por SSH. Los comandos PowerShell se ejecutan en Windows.
 
 ```bash
 sudo docker run --rm hello-world
 sudo docker compose version
-hostname -I
+ip -br -4 addr
 timedatectl status
 git clone https://github.com/juandf03/Ciberfisicos_Project.git
 cd Ciberfisicos_Project
@@ -123,7 +124,7 @@ nano .env
 ```
 
 Si ya está clonado, actualizar la rama correspondiente con `git pull --ff-only`
-en lugar de clonarlo de nuevo. El reloj debe estar sincronizado para TLS y frescura.
+en lugar de clonarlo de nuevo. La placa necesita hora sincronizada para fechar las lecturas.
 
 ### 4.2. Configurar la identidad del ESP32 físico
 
@@ -131,14 +132,16 @@ Contenido orientativo de `.env` para el despliegue principal:
 
 ```dotenv
 MQTT_BIND_IP=192.168.1.50
-MQTT_PORT=8883
+MQTT_PORT=1883
 SCADA_BIND_IP=127.0.0.1
 SCADA_PORT=8080
 DEVICE_ID=esp32-01
 ```
 
 Elegir la identidad **antes** de generar credenciales. Debe coincidir con
-`DEVICE_ID` en la placa. El firmware usa actualmente el puerto 8883.
+`DEVICE_ID` en la placa. En una instalación existente, actualizar `MQTT_PORT`
+a `1883` en `.env` y volver a grabar el firmware. Este enlace transmite
+credenciales y lecturas sin cifrar.
 
 ```bash
 sudo bash scripts/init-lab.sh 192.168.1.50
@@ -154,7 +157,7 @@ ausencia son esperables. Salir de los logs con Ctrl+C no detiene los servicios.
 
 ### 4.3. Añadir ScadaBR clásico
 
-Desde la misma carpeta de Debian:
+Desde la misma carpeta de Kali:
 
 ```bash
 curl --fail --location --proto '=https' --tlsv1.2 \
@@ -191,12 +194,11 @@ En la copia local de Windows, crear `firmware/esp32/include/secrets.h` a partir
 de `secrets.example.h`. Configurar:
 
 - `WIFI_SSID` y `WIFI_PASSWORD`: Wi-Fi real del laboratorio.
-- `MQTT_HOST`: IP LAN de Debian, aquí `192.168.1.50`.
+- `MQTT_HOST`: IP LAN de Kali, aquí `192.168.1.50`.
 - `DEVICE_ID`: `esp32-01`, igual que `.env`.
-- `MQTT_PASSWORD`: contraseña generada para el dispositivo en Debian.
-- `MQTT_CA`: contenido de la CA **pública**, `infrastructure/certs/ca.crt`.
+- `MQTT_PASSWORD`: contraseña generada para el dispositivo en Kali.
 
-La contraseña se consulta localmente en Debian con
+La contraseña se consulta localmente en Kali con
 `sudo cat infrastructure/certs/device.password` y se transfiere por un canal
 privado. No copiar `ca.key` ni `server.key` a la placa ni a Git.
 
@@ -214,14 +216,14 @@ pio run -t upload --upload-port COM5
 pio device monitor --port COM5 --baud 115200
 ```
 
-Sustituir `COM5` por el puerto real. La placa sincroniza hora por NTP antes
-de TLS. Tras calibrarla y conectarla, los logs del controlador deben mostrar
+Sustituir `COM5` por el puerto real. La placa sincroniza la hora por NTP antes
+de publicar. Tras calibrarla y conectarla, los logs del controlador deben mostrar
 `Accepted device=esp32-01 ...` y ScadaBR debe mostrar calidad 1.
 Más detalles: [docs/hardware.md](docs/hardware.md).
 
 ## 6. Comprobar lecturas y alarmas
 
-En **Debian**, desde la raíz del repositorio:
+En **Kali**, desde la raíz del repositorio:
 
 ```bash
 sudo docker compose --env-file .env -f infrastructure/compose.yaml exec controller python -c \
@@ -254,7 +256,7 @@ distinto de Wokwi y permite probar el servidor y automatizar comprobaciones.
 
 En un **despliegue de pruebas separado**, configurar una identidad de ensayo,
 por ejemplo `esp32-python-01`, antes de generar sus secretos. Si convive con el
-despliegue físico, utilizar otra copia del repositorio en Debian y este `.env`
+despliegue físico, utilizar otra copia del repositorio en Kali y este `.env`
 (ajustando la IP antes de generar certificados):
 
 ```dotenv
@@ -268,8 +270,9 @@ DEVICE_ID=esp32-python-01
 
 Generar allí los secretos con `sudo bash scripts/init-lab.sh 192.168.1.50`.
 El nombre en `.env` separa también los contenedores y volúmenes que usa el script
-de comprobación. Los clientes internos siguen usando `mosquitto:8883`; 18883 es
-solo el puerto de pruebas del host. Desde esa copia, arrancar:
+de comprobación. Los clientes internos usan `mosquitto:8883` con TLS.
+El puerto 18883 del host corresponde al listener sin TLS y queda en loopback.
+Desde esa copia, arrancar:
 
 ```bash
 sudo docker compose --env-file .env -f infrastructure/compose.yaml --profile simulation up -d --build
@@ -294,7 +297,7 @@ en un comando con `-p`. Referencia:
 Objetivo: conservar `esp32-01` como nodo real y añadir identidades como
 `esp32-wokwi-01`, `esp32-wokwi-02`, etc. Cada una representaría otro tanque,
 con credencial, secuencia, calidad y alarmas independientes, enviando datos
-al broker de la **misma VM Debian**.
+al broker de la **misma VM Kali**.
 
 **La integración Wokwi y el soporte multinodo todavía no están implementados.**
 El controlador solo se suscribe al `DEVICE_ID` configurado y ofrece seis
@@ -314,7 +317,7 @@ mediciones de latencia, carga y pérdida de datos.
 | Controlador Python | 22 pruebas superadas, incluido Modbus TCP real en loopback |
 | Firmware `esp32dev` | Compilado con credenciales ficticias; sin grabación en placa |
 | Sintaxis Bash y YAML | Comprobadas |
-| Docker/ScadaBR en vuestra VM Debian | Pendiente |
+| Validación de Docker y ScadaBR en la VM Kali | Pendiente |
 | Sensores físicos y calibración | Pendiente |
 | Wokwi y varios nodos simultáneos | Pendiente de implementación y ejecución |
 
@@ -330,7 +333,7 @@ no es necesario crear una rama por cada dispositivo simulado.
 Antes de la PR:
 
 - Revisar arquitectura, VM, contrato MQTT y mapa Modbus.
-- Arrancar Debian y configurar realmente los puntos de ScadaBR.
+- Configurar y comprobar los puntos de ScadaBR en la VM Kali.
 - Comprobar lectura válida, pérdida de emisor y rechazo de datos inválidos.
 - Confirmar sensores, calibración y puerto USB del ESP32.
 - Acordar número de nodos Wokwi y ampliación multinodo.
@@ -342,7 +345,7 @@ Controles: [security/security-controls.md](security/security-controls.md).
 
 ## 10. Operación y problemas habituales
 
-Desde la raíz del repositorio en Debian:
+Desde la raíz del repositorio en Kali:
 
 ```bash
 sudo docker compose --env-file .env -f infrastructure/compose.yaml ps
@@ -356,11 +359,11 @@ sobre la instalación de trabajo: elimina secuencias e histórico.
 
 | Síntoma | Qué comprobar |
 |---|---|
-| ESP32 no alcanza el broker | IP de Debian, modo puente, aislamiento Wi-Fi y puerto 8883 |
-| Fallo TLS | CA correcta, IP en SAN, vigencia del certificado y reloj |
+| ESP32 no alcanza el broker | IP de Kali, modo puente, aislamiento Wi-Fi y puerto 1883 |
+| Fallo TLS del controlador o simulador | CA correcta, nombre `mosquitto` en SAN, vigencia del certificado y reloj |
 | Conecta pero no publica | `PH_CALIBRATED`, calibración, DS18B20 y monitor serie |
 | `replay_or_out_of_order` | Secuencia reutilizada, identidad compartida o NVS reiniciada |
-| ScadaBR no abre | Perfil `scada`, WAR en Debian, logs y túnel SSH |
+| ScadaBR no abre | Perfil `scada`, WAR en Kali, logs y túnel SSH |
 | Ceros/valores antiguos | Calidad, alarmas, FC04, unidad, offsets y factor 0,01 |
 | Wokwi no llega a la VM | Gateway con ruta local y broker accesible; ver guía Wokwi |
 

@@ -14,7 +14,7 @@ def connect(state):
     topic = f"farm/{state.device_id}/telemetry"
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="farm-controller")
     client.username_pw_set("controller", Path(os.environ["MQTT_PASSWORD_FILE"]).read_text().strip())
-    client.tls_set(ca_certs=os.environ["MQTT_CA_FILE"])
+#    client.tls_set(ca_certs=os.environ["MQTT_CA_FILE"])
     client.reconnect_delay_set(min_delay=1, max_delay=30)
 
     def on_connect(client, userdata, flags, reason_code, properties):
@@ -42,6 +42,6 @@ def connect(state):
 
     client.on_connect = on_connect
     client.on_message = on_message
-    client.connect_async(os.getenv("MQTT_HOST", "mosquitto"), 8883, keepalive=30)
+    client.connect_async(os.getenv("MQTT_HOST", "mosquitto"), 1883, keepalive=30)
     client.loop_start()
     return client

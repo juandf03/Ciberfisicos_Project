@@ -5,7 +5,7 @@ services:
     user: "1883:1883"
     command: ["mosquitto", "-c", "/mosquitto/config/mosquitto.conf"]
     ports:
-      - "${MQTT_BIND_IP:-127.0.0.1}:${MQTT_PORT:-8883}:8883"
+      - "${MQTT_BIND_IP:-127.0.0.1}:${MQTT_PORT:-1883}:1883"
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
@@ -66,6 +66,7 @@ services:
       - "${SCADA_BIND_IP:-127.0.0.1}:${SCADA_PORT:-8080}:8080"
     volumes:
       - scada-data:/opt/scadabr-data
+      - scadabr_uploads:/usr/local/tomcat/webapps/ScadaBR/uploads:rw
     networks: [industrial, hmi]
     depends_on: [controller]
     read_only: true
@@ -86,3 +87,4 @@ volumes:
   controller-data: {}
   simulator-data: {}
   scada-data: {}
+  scadabr_uploads:

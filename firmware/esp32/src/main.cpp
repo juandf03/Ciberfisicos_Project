@@ -5,7 +5,6 @@
 #include <Preferences.h>
 #include <PubSubClient.h>
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
 #include <time.h>
 #include "secrets.h"
 
@@ -17,8 +16,8 @@ constexpr float PH_INTERCEPT = 21.34f;
 constexpr bool PH_CALIBRATED = false; // Explicitly enable after calibration.
 OneWire oneWire(TEMPERATURE_PIN);
 DallasTemperature temperature(&oneWire);
-WiFiClientSecure tls;
-PubSubClient mqtt(tls);
+WiFiClient tcp;
+PubSubClient mqtt(tcp);
 Preferences preferences;
 uint64_t sequence = 0;
 uint64_t reservedUntil = 0;
@@ -51,14 +50,13 @@ void setup() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   configTime(0, 0, "pool.ntp.org", "time.google.com");
-  tls.setCACert(MQTT_CA);
-  mqtt.setServer(MQTT_HOST, 8883);
+  mqtt.setServer(MQTT_HOST, 1883);
   mqtt.setBufferSize(1024);
   mqtt.setSocketTimeout(5);
 }
 
 void loop() {
-  if (WiFi.status() != WL_CONNECTED || time(nullptr) < 1735689600) {
+  if (WiFi.status() != WL_CONNECTED) {
     delay(100);
     return;
   }
@@ -71,6 +69,7 @@ void loop() {
     return;
   }
   mqtt.loop();
+  if (time(nullptr) < 1735689600) return;
   if (millis() - lastPublish < 5000) return;
   lastPublish = millis();
   temperature.requestTemperatures();
